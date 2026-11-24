@@ -1,0 +1,189 @@
+@page "/notatki"
+@rendermode InteractiveServer
+@inject INoteService NoteService
+@inject ISubjectService SubjectService
+@inject IFileStorageService FileStorageService
+
+<PageHeader Title="Notatki i pliki" Subtitle="Przechowuj i pobieraj pliki PDF oraz zdjêcia notatek z podzia³em na przedmioty" />
+
+<div class="card">
+    <h2 class="card-title">Wgraj now¹ notatkê</h2>
+    <div class="form-grid">
+        <div class="form-group">
+            <label class="form-label">Tytu³ notatki</label>
+            <input type="text" class="form-control" @bind="noteTitle" placeholder="np. Wyk³ad 4 - normalizacja baz" />
+        </div>
+        <div class="form-group">
+            <label class="form-label">Przedmiot</label>
+            <select class="form-control" @bind="selectedSubjectId">
+                <option value="0">Wybierz przedmiot</option>
+                @foreach (Subject subject in subjects)
+                {
+                    <option value="@subject.Id">@subject.Name</option>
+                }
+            </select>
+        </div>
+        <div class="form-group">
+            <label class="form-label">Plik (PDF, PNG, JPG, WEBP do 15 MB)</label>
+            <InputFile class="form-control" OnChange="HandleFileSelected" accept=".pdf,.png,.jpg,.jpeg,.webp" />
+        </div>
+        <div class="form-group">
+            <button class="btn btn-primary" @onclick="HandleUploadAsync" disabled="@isUploading">
+                @(isUploading ? "Wysy³anie..." : "Zapisz plik")
+            </button>
+        </div>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(statusMessage))
+    {
+        <div class="alert-info">@statusMessage</div>
+    }
+</div>
+
+<div class="toolbar">
+    <div class="btn-group">
+        <button class="btn btn-secondary @(filterSubjectId is null ? "active" : "")" @onclick="() => filterSubjectId = null">Wszystkie przedmioty</button>
+        @foreach (Subject subject in subjects)
+        {
+            <button class="btn btn-secondary @(filterSubjectId == subject.Id ? "active" : "")" @onclick="() => filterSubjectId = subject.Id">
+                @subject.Name
+            </button>
+        }
+    </div>
+</div>
+
+<div class="card">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Tytu³ notatki</th>
+                <th>Przedmiot</th>
+                <th>Plik Ÿród³owy</th>
+                <th>Rozmiar</th>
+                <th>Data dodania</th>
+                <th>Akcje</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (StudyNoteFile note in FilteredNotes)
+            {
+                <tr>
+                    <td><strong>@note.Title</strong></td>
+                    <td><SubjectBadge Subject="note.Subject" /></td>
+                    <td>@note.OriginalFileName</td>
+                    <td>@PolishLabelMapper.FormatFileSize(note.FileSizeBytes)</td>
+                    <td>@note.UploadedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                    <td>
+                        <div class="btn-group">
+                            <a class="btn btn-secondary btn-sm"
+                               href="@FileStorageService.GetPublicUrl(note.StoredFileName)"
+                               download="@note.OriginalFileName"
+                               target="_blank">Pobierz</a>
+                            <button class="btn btn-danger btn-sm" @onclick="() => HandleDeleteAsync(note.Id)">Usuñ</button>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private static readonly string[] AllowedExtensions = { ".pdf", ".png", ".jpg", ".jpeg", ".webp" };
+    private const long MaxFileSizeBytes = 15 * 1024 * 1024;
+
+    private List<StudyNoteFile> notes = new();
+    private List<Subject> subjects = new();
+
+    private string noteTitle = string.Empty;
+    private int selectedSubjectId;
+    private IBrowserFile? selectedFile;
+    private bool isUploading;
+    private string? statusMessage;
+    private int? filterSubjectId;
+
+    private IEnumerable<StudyNoteFile> FilteredNotes => filterSubjectId is null
+        ? notes
+        : notes.Where(note => note.SubjectId == filterSubjectId.Value);
+
+    protected override async Task OnInitializedAsync()
+    {
+        subjects = await SubjectService.GetAllAsync();
+        await LoadNotesAsync();
+    }
+
+    private async Task LoadNotesAsync()
+    {
+        notes = await NoteService.GetAllAsync();
+    }
+
+    private void HandleFileSelected(InputFileChangeEventArgs args)
+    {
+        selectedFile = args.File;
+        if (string.IsNullOrWhiteSpace(noteTitle) && selectedFile is not null)
+        {
+            noteTitle = Path.GetFileNameWithoutExtension(selectedFile.Name);
+        }
+    }
+
+    private async Task HandleUploadAsync()
+    {
+        statusMessage = null;
+
+        if (selectedSubjectId <= 0)
+        {
+            statusMessage = "Wybierz przedmiot przed zapisaniem pliku.";
+            return;
+        }
+
+        if (selectedFile is null)
+        {
+            statusMessage = "Wybierz plik PDF lub zdjêcie.";
+            return;
+        }
+
+        string extension = Path.GetExtension(selectedFile.Name).ToLowerInvariant();
+        if (!AllowedExtensions.Contains(extension))
+        {
+            statusMessage = "Nieobs³ugiwany format pliku. Dozwolone: PDF, PNG, JPG, WEBP.";
+            return;
+        }
+
+        if (selectedFile.Size > MaxFileSizeBytes)
+        {
+            statusMessage = "Plik przekracza maksymalny rozmiar 15 MB.";
+            return;
+        }
+
+        isUploading = true;
+        try
+        {
+            string finalTitle = string.IsNullOrWhiteSpace(noteTitle)
+                ? Path.GetFileNameWithoutExtension(selectedFile.Name)
+                : noteTitle;
+
+            await using Stream stream = selectedFile.OpenReadStream(MaxFileSizeBytes);
+            await NoteService.UploadAsync(
+                finalTitle,
+                selectedSubjectId,
+                selectedFile.Name,
+                selectedFile.ContentType,
+                selectedFile.Size,
+                stream);
+
+            noteTitle = string.Empty;
+            selectedFile = null;
+            statusMessage = "Plik zosta³ zapisany.";
+            await LoadNotesAsync();
+        }
+        finally
+        {
+            isUploading = false;
+        }
+    }
+
+    private async Task HandleDeleteAsync(int id)
+    {
+        await NoteService.DeleteAsync(id);
+        await LoadNotesAsync();
+    }
+}

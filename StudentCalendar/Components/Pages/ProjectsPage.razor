@@ -1,0 +1,155 @@
+@page "/projekty"
+@rendermode InteractiveServer
+@inject IProjectService ProjectService
+@inject ISubjectService SubjectService
+
+<PageHeader Title="Projekty" Subtitle="Lista zadañ projektowych z terminem oddania i statusem realizacji" />
+
+<div class="card">
+    <h2 class="card-title">Nowy projekt</h2>
+    <EditForm Model="newProject" OnValidSubmit="HandleAddAsync">
+        <DataAnnotationsValidator />
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label">Nazwa projektu</label>
+                <InputText class="form-control" @bind-Value="newProject.Title" placeholder="np. Aplikacja bazodanowa" />
+                <ValidationMessage For="@(() => newProject.Title)" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Przedmiot</label>
+                <InputSelect class="form-control" @bind-Value="newProject.SubjectId">
+                    <option value="0">Wybierz przedmiot</option>
+                    @foreach (Subject subject in subjects)
+                    {
+                        <option value="@subject.Id">@subject.Name</option>
+                    }
+                </InputSelect>
+                <ValidationMessage For="@(() => newProject.SubjectId)" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Termin oddania</label>
+                <InputDate class="form-control" @bind-Value="newProject.DueDate" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Status</label>
+                <InputSelect class="form-control" @bind-Value="newProject.Status">
+                    @foreach (ProjectStatus status in Enum.GetValues<ProjectStatus>())
+                    {
+                        <option value="@status">@PolishLabelMapper.GetProjectStatusName(status)</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Opis wymagañ</label>
+                <InputText class="form-control" @bind-Value="newProject.Description" placeholder="Krótki opis zakresu" />
+            </div>
+            <div class="form-group">
+                <button type="submit" class="btn btn-primary">Dodaj projekt</button>
+            </div>
+        </div>
+    </EditForm>
+</div>
+
+<div class="toolbar">
+    <div class="btn-group">
+        <button class="btn btn-secondary @(selectedStatusFilter is null ? "active" : "")" @onclick="() => selectedStatusFilter = null">Wszystkie</button>
+        @foreach (ProjectStatus status in Enum.GetValues<ProjectStatus>())
+        {
+            <button class="btn btn-secondary @(selectedStatusFilter == status ? "active" : "")" @onclick="() => selectedStatusFilter = status">
+                @PolishLabelMapper.GetProjectStatusName(status)
+            </button>
+        }
+    </div>
+</div>
+
+<div class="card">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Projekt</th>
+                <th>Przedmiot</th>
+                <th>Termin</th>
+                <th>Odliczanie</th>
+                <th>Status</th>
+                <th>Akcje</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (ProjectTask project in FilteredProjects)
+            {
+                string subjectColor = SubjectColorPalette.ResolveColor(project.Subject);
+                <tr>
+                    <td style="border-left: 5px solid @subjectColor;">
+                        <strong>@project.Title</strong>
+                        @if (!string.IsNullOrWhiteSpace(project.Description))
+                        {
+                            <div class="page-subtitle">@project.Description</div>
+                        }
+                    </td>
+                    <td><SubjectBadge Subject="project.Subject" /></td>
+                    <td>@project.DueDate.ToString("dd.MM.yyyy")</td>
+                    <td>
+                        <span class="countdown-tag @(project.DueDate.Date < DateTime.Today ? "past" : "")">
+                            @PolishLabelMapper.GetCountdownLabel(project.DueDate)
+                        </span>
+                    </td>
+                    <td>
+                        <select class="form-control" value="@project.Status" @onchange="e => HandleStatusChangeAsync(project.Id, e)">
+                            @foreach (ProjectStatus status in Enum.GetValues<ProjectStatus>())
+                            {
+                                <option value="@status">@PolishLabelMapper.GetProjectStatusName(status)</option>
+                            }
+                        </select>
+                    </td>
+                    <td>
+                        <button class="btn btn-danger btn-sm" @onclick="() => HandleDeleteAsync(project.Id)">Usuñ</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private List<ProjectTask> projects = new();
+    private List<Subject> subjects = new();
+    private ProjectTask newProject = new();
+    private ProjectStatus? selectedStatusFilter;
+
+    private IEnumerable<ProjectTask> FilteredProjects => selectedStatusFilter is null
+        ? projects
+        : projects.Where(project => project.Status == selectedStatusFilter.Value);
+
+    protected override async Task OnInitializedAsync()
+    {
+        subjects = await SubjectService.GetAllAsync();
+        await LoadProjectsAsync();
+    }
+
+    private async Task LoadProjectsAsync()
+    {
+        projects = await ProjectService.GetAllAsync();
+    }
+
+    private async Task HandleAddAsync()
+    {
+        await ProjectService.AddAsync(newProject);
+        newProject = new ProjectTask();
+        await LoadProjectsAsync();
+    }
+
+    private async Task HandleStatusChangeAsync(int id, ChangeEventArgs args)
+    {
+        if (Enum.TryParse(args.Value?.ToString(), out ProjectStatus parsedStatus))
+        {
+            await ProjectService.UpdateStatusAsync(id, parsedStatus);
+            await LoadProjectsAsync();
+        }
+    }
+
+    private async Task HandleDeleteAsync(int id)
+    {
+        await ProjectService.DeleteAsync(id);
+        await LoadProjectsAsync();
+    }
+}

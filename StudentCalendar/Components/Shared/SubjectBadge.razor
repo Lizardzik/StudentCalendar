@@ -1,0 +1,15 @@
+@using StudentCalendar.Domain.Entities
+
+@if (Subject is not null)
+{
+    <span class="subject-badge" style="background-color: @SubjectColorPalette.ResolveColor(Subject);">@Subject.Name</span>
+}
+else
+{
+    <span class="subject-badge" style="background-color: @SubjectColorPalette.DefaultNeutralHex;">Ogólne</span>
+}
+
+@code {
+    [Parameter]
+    public Subject? Subject { get; set; }
+}

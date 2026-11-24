@@ -1,0 +1,330 @@
+@page "/kalendarz"
+@rendermode InteractiveServer
+@inject IScheduleService ScheduleService
+@inject ISubjectService SubjectService
+@inject ICalendarImportParser CalendarImportParser
+
+<PageHeader Title="Kalendarz i zjazdy" Subtitle="Plan zajêæ, widok miesi¹ca, tygodnia oraz import z pliku .ics" />
+
+<div class="card">
+    <h2 class="card-title">Dodaj zajêcia rêcznie</h2>
+    <EditForm Model="newSession" OnValidSubmit="HandleAddSessionAsync">
+        <DataAnnotationsValidator />
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label">Nazwa zajêæ</label>
+                <InputText class="form-control" @bind-Value="newSession.Title" placeholder="np. Algorytmy i struktury danych" />
+                <ValidationMessage For="@(() => newSession.Title)" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Przedmiot</label>
+                <InputSelect class="form-control" @bind-Value="newSession.SubjectId">
+                    <option value="">Bez przypisania</option>
+                    @foreach (Subject subject in subjects)
+                    {
+                        <option value="@subject.Id">@subject.Name</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Forma zajêæ</label>
+                <InputSelect class="form-control" @bind-Value="newSession.Type">
+                    @foreach (SessionType type in Enum.GetValues<SessionType>())
+                    {
+                        <option value="@type">@PolishLabelMapper.GetSessionTypeName(type)</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Data</label>
+                <InputDate class="form-control" @bind-Value="sessionDate" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Godzina rozpoczêcia</label>
+                <input type="time" class="form-control" value="@startTimeText" @onchange="e => startTimeText = e.Value?.ToString() ?? startTimeText" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Godzina zakoñczenia</label>
+                <input type="time" class="form-control" value="@endTimeText" @onchange="e => endTimeText = e.Value?.ToString() ?? endTimeText" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Sala / budynek</label>
+                <InputText class="form-control" @bind-Value="newSession.Location" placeholder="np. B-5 sala 204" />
+            </div>
+            <div class="form-group">
+                <button type="submit" class="btn btn-primary">Zapisz zajêcia</button>
+            </div>
+        </div>
+    </EditForm>
+</div>
+
+<div class="card">
+    <h2 class="card-title">Import zjazdu z pliku kalendarza (.ics)</h2>
+    <div class="form-grid">
+        <div class="form-group">
+            <label class="form-label">Domyœlny przedmiot dla importu (opcjonalnie)</label>
+            <select class="form-control" @bind="importSubjectId">
+                <option value="">Brak przypisania</option>
+                @foreach (Subject subject in subjects)
+                {
+                    <option value="@subject.Id">@subject.Name</option>
+                }
+            </select>
+        </div>
+        <div class="form-group">
+            <label class="form-label">Plik .ics (USOS, Google Calendar, Outlook)</label>
+            <InputFile class="form-control" OnChange="HandleIcsImportAsync" accept=".ics" />
+        </div>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(importStatusMessage))
+    {
+        <div class="alert-info">@importStatusMessage</div>
+    }
+</div>
+
+<div class="toolbar">
+    <div class="btn-group">
+        <button class="btn btn-secondary @(activeView == CalendarViewMode.Month ? "active" : "")" @onclick="() => activeView = CalendarViewMode.Month">Miesi¹c</button>
+        <button class="btn btn-secondary @(activeView == CalendarViewMode.Week ? "active" : "")" @onclick="() => activeView = CalendarViewMode.Week">Tydzieñ</button>
+        <button class="btn btn-secondary @(activeView == CalendarViewMode.List ? "active" : "")" @onclick="() => activeView = CalendarViewMode.List">Lista</button>
+    </div>
+
+    @if (activeView != CalendarViewMode.List)
+    {
+        <div class="btn-group">
+            <button class="btn btn-secondary" @onclick="MovePrevious">Poprzedni</button>
+            <button class="btn btn-secondary" @onclick="MoveToday">Dzisiaj</button>
+            <button class="btn btn-secondary" @onclick="MoveNext">Nastêpny</button>
+        </div>
+        <strong>@GetCurrentPeriodTitle()</strong>
+    }
+</div>
+
+@if (activeView == CalendarViewMode.Month)
+{
+    <div class="month-grid">
+        @foreach (string dayName in WeekDayNames)
+        {
+            <div class="month-header-cell">@dayName</div>
+        }
+        @foreach (DateTime day in GetMonthCalendarDays())
+        {
+            List<ScheduleSession> daySessions = sessions.Where(s => s.StartTime.Date == day.Date).ToList();
+            string cellClass = "month-day-cell";
+            if (day.Month != referenceDate.Month)
+            {
+                cellClass += " other-month";
+            }
+            if (day.Date == DateTime.Today)
+            {
+                cellClass += " today";
+            }
+
+            <div class="@cellClass">
+                <div class="day-number">@day.Day</div>
+                @foreach (ScheduleSession session in daySessions)
+                {
+                    string borderColor = session.Subject?.ColorHex ?? "#2563eb";
+                    <div class="session-pill" style="border-left-color: @borderColor;">
+                        <strong>@session.StartTime.ToString("HH:mm")</strong> @session.Title
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+else if (activeView == CalendarViewMode.Week)
+{
+    <div class="week-grid">
+        @foreach (DateTime day in GetWeekDays())
+        {
+            List<ScheduleSession> daySessions = sessions.Where(s => s.StartTime.Date == day.Date).ToList();
+            <div class="week-column">
+                <div class="week-column-header">@day.ToString("ddd dd.MM")</div>
+                @if (daySessions.Count == 0)
+                {
+                    <p class="page-subtitle">Brak zajêæ</p>
+                }
+                else
+                {
+                    @foreach (ScheduleSession session in daySessions)
+                    {
+                        string borderColor = session.Subject?.ColorHex ?? "#2563eb";
+                        <div class="session-pill" style="border-left-color: @borderColor; margin-bottom: 8px;">
+                            <div><strong>@session.StartTime.ToString("HH:mm") - @session.EndTime.ToString("HH:mm")</strong></div>
+                            <div>@session.Title</div>
+                            @if (!string.IsNullOrWhiteSpace(session.Location))
+                            {
+                                <div class="page-subtitle">Sala: @session.Location</div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        }
+    </div>
+}
+else
+{
+    <div class="card">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Data i godziny</th>
+                    <th>Zajêcia</th>
+                    <th>Forma</th>
+                    <th>Przedmiot</th>
+                    <th>Sala</th>
+                    <th>Akcje</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (ScheduleSession session in sessions)
+                {
+                    <tr>
+                        <td>@session.StartTime.ToString("dd.MM.yyyy HH:mm") - @session.EndTime.ToString("HH:mm")</td>
+                        <td>@session.Title</td>
+                        <td>@PolishLabelMapper.GetSessionTypeName(session.Type)</td>
+                        <td><SubjectBadge Subject="session.Subject" /></td>
+                        <td>@(string.IsNullOrWhiteSpace(session.Location) ? "-" : session.Location)</td>
+                        <td>
+                            <button class="btn btn-danger btn-sm" @onclick="() => HandleDeleteSessionAsync(session.Id)">Usuñ</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private enum CalendarViewMode
+    {
+        Month,
+        Week,
+        List
+    }
+
+    private static readonly string[] WeekDayNames = { "Pon", "Wt", "Œr", "Czw", "Pt", "Sob", "Nd" };
+
+    private CalendarViewMode activeView = CalendarViewMode.Month;
+    private DateTime referenceDate = DateTime.Today;
+    private List<ScheduleSession> sessions = new();
+    private List<Subject> subjects = new();
+
+    private ScheduleSession newSession = new();
+    private DateTime sessionDate = DateTime.Today;
+    private string startTimeText = "08:00";
+    private string endTimeText = "09:30";
+
+    private int? importSubjectId;
+    private string? importStatusMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        subjects = await SubjectService.GetAllAsync();
+        await LoadSessionsAsync();
+    }
+
+    private async Task LoadSessionsAsync()
+    {
+        sessions = await ScheduleService.GetAllAsync();
+    }
+
+    private async Task HandleAddSessionAsync()
+    {
+        TimeSpan startSpan = TimeSpan.TryParse(startTimeText, out TimeSpan parsedStart) ? parsedStart : new TimeSpan(8, 0, 0);
+        TimeSpan endSpan = TimeSpan.TryParse(endTimeText, out TimeSpan parsedEnd) ? parsedEnd : startSpan.Add(TimeSpan.FromMinutes(90));
+
+        newSession.StartTime = sessionDate.Date.Add(startSpan);
+        newSession.EndTime = sessionDate.Date.Add(endSpan);
+
+        await ScheduleService.AddAsync(newSession);
+        newSession = new ScheduleSession();
+        await LoadSessionsAsync();
+    }
+
+    private async Task HandleIcsImportAsync(InputFileChangeEventArgs args)
+    {
+        importStatusMessage = null;
+        IBrowserFile file = args.File;
+
+        await using Stream stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+        List<ScheduleSession> importedSessions = await CalendarImportParser.ParseAsync(stream, importSubjectId);
+
+        if (importedSessions.Count == 0)
+        {
+            importStatusMessage = "Nie znaleziono poprawnych wydarzeñ w przes³anym pliku .ics.";
+            return;
+        }
+
+        await ScheduleService.AddRangeAsync(importedSessions);
+        importStatusMessage = $"Zaimportowano poprawnie {importedSessions.Count} zajêæ z pliku {file.Name}.";
+        await LoadSessionsAsync();
+    }
+
+    private async Task HandleDeleteSessionAsync(int id)
+    {
+        await ScheduleService.DeleteAsync(id);
+        await LoadSessionsAsync();
+    }
+
+    private void MovePrevious()
+    {
+        referenceDate = activeView == CalendarViewMode.Month
+            ? referenceDate.AddMonths(-1)
+            : referenceDate.AddDays(-7);
+    }
+
+    private void MoveNext()
+    {
+        referenceDate = activeView == CalendarViewMode.Month
+            ? referenceDate.AddMonths(1)
+            : referenceDate.AddDays(7);
+    }
+
+    private void MoveToday()
+    {
+        referenceDate = DateTime.Today;
+    }
+
+    private string GetCurrentPeriodTitle()
+    {
+        if (activeView == CalendarViewMode.Month)
+        {
+            return PolishLabelMapper.GetPolishMonthYear(referenceDate);
+        }
+
+        List<DateTime> week = GetWeekDays();
+        return $"{week.First():dd.MM} - {week.Last():dd.MM.yyyy}";
+    }
+
+    private List<DateTime> GetMonthCalendarDays()
+    {
+        DateTime firstDayOfMonth = new(referenceDate.Year, referenceDate.Month, 1);
+        int offset = ((int)firstDayOfMonth.DayOfWeek + 6) % 7;
+        DateTime gridStart = firstDayOfMonth.AddDays(-offset);
+
+        List<DateTime> days = new(42);
+        for (int index = 0; index < 42; index++)
+        {
+            days.Add(gridStart.AddDays(index));
+        }
+
+        return days;
+    }
+
+    private List<DateTime> GetWeekDays()
+    {
+        int offset = ((int)referenceDate.DayOfWeek + 6) % 7;
+        DateTime monday = referenceDate.Date.AddDays(-offset);
+
+        List<DateTime> days = new(7);
+        for (int index = 0; index < 7; index++)
+        {
+            days.Add(monday.AddDays(index));
+        }
+
+        return days;
+    }
+}

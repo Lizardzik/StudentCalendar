@@ -1,0 +1,143 @@
+@page "/egzaminy"
+@rendermode InteractiveServer
+@inject IExamService ExamService
+@inject ISubjectService SubjectService
+
+<PageHeader Title="Kolokwia i egzaminy" Subtitle="Odliczanie do terminów zaliczeñ, zakres materia³u oraz zapisywanie ocen" />
+
+<div class="card">
+    <h2 class="card-title">Dodaj kolokwium lub egzamin</h2>
+    <EditForm Model="newExam" OnValidSubmit="HandleAddAsync">
+        <DataAnnotationsValidator />
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label">Nazwa</label>
+                <InputText class="form-control" @bind-Value="newExam.Title" placeholder="np. Kolokwium I - ca³ki" />
+                <ValidationMessage For="@(() => newExam.Title)" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Rodzaj</label>
+                <InputSelect class="form-control" @bind-Value="newExam.Type">
+                    @foreach (ExamType type in Enum.GetValues<ExamType>())
+                    {
+                        <option value="@type">@PolishLabelMapper.GetExamTypeName(type)</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Przedmiot</label>
+                <InputSelect class="form-control" @bind-Value="newExam.SubjectId">
+                    <option value="0">Wybierz przedmiot</option>
+                    @foreach (Subject subject in subjects)
+                    {
+                        <option value="@subject.Id">@subject.Name</option>
+                    }
+                </InputSelect>
+                <ValidationMessage For="@(() => newExam.SubjectId)" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Data</label>
+                <InputDate class="form-control" @bind-Value="newExam.ExamDate" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Sala</label>
+                <InputText class="form-control" @bind-Value="newExam.Room" placeholder="np. Aula A0" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Zakres materia³u</label>
+                <InputText class="form-control" @bind-Value="newExam.Scope" placeholder="np. Wyk³ady 1-6, listy zadañ 1-4" />
+            </div>
+            <div class="form-group">
+                <button type="submit" class="btn btn-primary">Dodaj termin</button>
+            </div>
+        </div>
+    </EditForm>
+</div>
+
+<div class="card">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Zaliczenie</th>
+                <th>Przedmiot</th>
+                <th>Data i sala</th>
+                <th>Odliczanie</th>
+                <th>Zakres materia³u</th>
+                <th>Ocena</th>
+                <th>Akcje</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (ExamItem exam in exams)
+            {
+                <tr>
+                    <td>
+                        <strong>@exam.Title</strong>
+                        <div class="page-subtitle">@PolishLabelMapper.GetExamTypeName(exam.Type)</div>
+                    </td>
+                    <td><SubjectBadge Subject="exam.Subject" /></td>
+                    <td>
+                        <div>@exam.ExamDate.ToString("dd.MM.yyyy")</div>
+                        @if (!string.IsNullOrWhiteSpace(exam.Room))
+                        {
+                            <div class="page-subtitle">Sala: @exam.Room</div>
+                        }
+                    </td>
+                    <td>
+                        <span class="countdown-tag @(exam.ExamDate.Date < DateTime.Today ? "past" : "")">
+                            @PolishLabelMapper.GetCountdownLabel(exam.ExamDate)
+                        </span>
+                    </td>
+                    <td>@(string.IsNullOrWhiteSpace(exam.Scope) ? "-" : exam.Scope)</td>
+                    <td>
+                        <input type="text"
+                               class="form-control"
+                               style="width: 85px;"
+                               placeholder="np. 4.5"
+                               value="@exam.Grade"
+                               @onchange="e => HandleGradeChangeAsync(exam.Id, e.Value?.ToString())" />
+                    </td>
+                    <td>
+                        <button class="btn btn-danger btn-sm" @onclick="() => HandleDeleteAsync(exam.Id)">Usuñ</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private List<ExamItem> exams = new();
+    private List<Subject> subjects = new();
+    private ExamItem newExam = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        subjects = await SubjectService.GetAllAsync();
+        await LoadExamsAsync();
+    }
+
+    private async Task LoadExamsAsync()
+    {
+        exams = await ExamService.GetAllAsync();
+    }
+
+    private async Task HandleAddAsync()
+    {
+        await ExamService.AddAsync(newExam);
+        newExam = new ExamItem();
+        await LoadExamsAsync();
+    }
+
+    private async Task HandleGradeChangeAsync(int id, string? grade)
+    {
+        await ExamService.UpdateGradeAsync(id, grade);
+        await LoadExamsAsync();
+    }
+
+    private async Task HandleDeleteAsync(int id)
+    {
+        await ExamService.DeleteAsync(id);
+        await LoadExamsAsync();
+    }
+}
