@@ -6,7 +6,19 @@ using StudentCalendar.Infrastructure.Desktop;
 using StudentCalendar.Infrastructure.Persistence;
 using StudentCalendar.Infrastructure.Storage;
 
+Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+TaskbarOverlayInterop.SetProcessAppId("StudentCalendar.DesktopApp");
+
 const string appUrl = "http://localhost:5050";
+
+using Mutex singleInstanceMutex = new(true, "StudentCalendarSingleInstanceMutex", out bool isNewInstance);
+using EventWaitHandle toggleWindowSignal = new(false, EventResetMode.AutoReset, "StudentCalendarToggleWindowEvent");
+
+if (!isNewInstance)
+{
+    toggleWindowSignal.Set();
+    return;
+}
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -19,6 +31,10 @@ string connectionString = builder.Configuration.GetConnectionString("DefaultConn
 builder.Services.AddDbContextFactory<AppDbContext>(options =>
     options.UseSqlServer(connectionString));
 
+builder.Services.AddSingleton<WindowsTaskbarNotificationService>();
+builder.Services.AddSingleton<ITaskbarNotificationService>(sp =>
+    sp.GetRequiredService<WindowsTaskbarNotificationService>());
+
 builder.Services.AddSingleton<IFileStorageService, LocalFileStorageService>();
 builder.Services.AddScoped<ISubjectService, SubjectService>();
 builder.Services.AddScoped<IScheduleService, ScheduleService>();
@@ -27,16 +43,20 @@ builder.Services.AddScoped<IProjectService, ProjectService>();
 builder.Services.AddScoped<IExamService, ExamService>();
 builder.Services.AddScoped<INoteService, NoteService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
-
+builder.Services.AddScoped<IDeadlineAlertService, DeadlineAlertService>();
+builder.Services.AddRazorComponents()
+    .AddInteractiveServerComponents(options =>
+    {
+        options.DetailedErrors = builder.Environment.IsDevelopment();
+    });
 WebApplication app = builder.Build();
 
-if (!app.Environment.IsDevelopment())
+app.UseDeveloperExceptionPage();
+app.UseStaticFiles(new StaticFileOptions
 {
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    app.UseHsts();
-}
-
-app.UseStaticFiles();
+    ServeUnknownFileTypes = true,
+    DefaultContentType = "application/octet-stream"
+});
 app.UseAntiforgery();
 
 app.MapRazorComponents<App>()
@@ -49,6 +69,8 @@ if (app.Environment.IsDevelopment())
 else
 {
     await app.StartAsync();
-    DesktopWindowHost.RunWindow(appUrl);
+    WindowsTaskbarNotificationService notificationService =
+        app.Services.GetRequiredService<WindowsTaskbarNotificationService>();
+    DesktopWindowHost.RunWindow(appUrl, toggleWindowSignal, notificationService);
     await app.StopAsync();
 }

@@ -1,0 +1,132 @@
+﻿@inject IFileStorageService FileStorageService
+
+@if (Note is not null)
+{
+    <div class="modal-backdrop" @onclick="CloseAsync">
+        <div class="modal-card preview-modal-card" @onclick:stopPropagation="true">
+            <div class="section-header">
+                <div>
+                    <h2 class="card-title">@Note.Title</h2>
+                    <p class="page-subtitle">
+                        @Note.OriginalFileName (@PolishLabelMapper.FormatFileSize(Note.FileSizeBytes))
+                    </p>
+                </div>
+                <div class="btn-group">
+                    <a class="btn btn-primary btn-sm"
+                       href="@FileStorageService.GetPublicUrl(Note.StoredFileName)"
+                       download="@Note.OriginalFileName"
+                       target="_blank">Pobierz</a>
+                    <button type="button" class="btn btn-secondary btn-sm" @onclick="CloseAsync">Zamknij</button>
+                </div>
+            </div>
+
+            <div class="preview-body">
+                @if (IsImageFile(Note.OriginalFileName))
+                {
+                    <div class="preview-image-container">
+                        <img class="preview-image"
+                             src="@FileStorageService.GetPublicUrl(Note.StoredFileName)"
+                             alt="@Note.Title" />
+                    </div>
+                }
+                else if (IsPdfFile(Note.OriginalFileName))
+                {
+                    <iframe class="preview-frame"
+                            src="@FileStorageService.GetPublicUrl(Note.StoredFileName)"
+                            title="@Note.Title"></iframe>
+                }
+                else if (IsTextFile(Note.OriginalFileName))
+                {
+                    if (isLoadingText)
+                    {
+                        <p class="page-subtitle">Wczytywanie podglądu tekstu...</p>
+                    }
+                    else if (textPreviewContent is not null)
+                    {
+                        <pre class="preview-text-box">@textPreviewContent</pre>
+                    }
+                    else
+                    {
+                        <p class="page-subtitle">Nie udało się odczytać zawartości pliku.</p>
+                    }
+                }
+                else
+                {
+                    <div class="preview-unsupported">
+                        <p>Bezpośredni podgląd w oknie aplikacji nie jest obsługiwany dla plików w tym formacie.</p>
+                        <p class="page-subtitle">Użyj przycisku Pobierz powyżej, aby otworzyć plik w programie domyślnym systemu Windows.</p>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg"
+    };
+
+    private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".txt", ".md", ".csv", ".json", ".xml", ".sql", ".r", ".rmd",
+        ".py", ".cs", ".js", ".ts", ".jsx", ".tsx", ".html", ".css",
+        ".log", ".yaml", ".yml", ".ini", ".cfg"
+    };
+
+    [Parameter]
+    public StudyNoteFile? Note { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private int? loadedNoteId;
+    private string? textPreviewContent;
+    private bool isLoadingText;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Note is null)
+        {
+            loadedNoteId = null;
+            textPreviewContent = null;
+            return;
+        }
+
+        if (loadedNoteId == Note.Id)
+        {
+            return;
+        }
+
+        loadedNoteId = Note.Id;
+        textPreviewContent = null;
+
+        if (IsTextFile(Note.OriginalFileName))
+        {
+            isLoadingText = true;
+            textPreviewContent = await FileStorageService.ReadTextPreviewAsync(Note.StoredFileName);
+            isLoadingText = false;
+        }
+    }
+
+    private async Task CloseAsync()
+    {
+        await OnClose.InvokeAsync();
+    }
+
+    private static bool IsImageFile(string fileName)
+    {
+        return ImageExtensions.Contains(Path.GetExtension(fileName));
+    }
+
+    private static bool IsPdfFile(string fileName)
+    {
+        return string.Equals(Path.GetExtension(fileName), ".pdf", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsTextFile(string fileName)
+    {
+        return TextExtensions.Contains(Path.GetExtension(fileName));
+    }
+}

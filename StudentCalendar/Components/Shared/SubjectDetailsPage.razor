@@ -1,0 +1,215 @@
+﻿@page "/przedmioty/{SubjectId:int}"
+@inject ISubjectService SubjectService
+@inject IFileStorageService FileStorageService
+
+@if (isLoading)
+{
+    <p class="page-subtitle">Wczytywanie danych przedmiotu...</p>
+}
+else if (subject is null)
+{
+    <PageHeader Title="Nie znaleziono przedmiotu" Subtitle="Wybrany przedmiot nie istnieje lub został usunięty" />
+    <a class="btn btn-secondary" href="/przedmioty">Wróć do listy przedmiotów</a>
+}
+else
+{
+    <PageHeader Title="@subject.Name" Subtitle="@(string.IsNullOrWhiteSpace(subject.Lecturer) ? "Brak wpisanego prowadzącego" : $"Prowadzący: {subject.Lecturer}")">
+        <Actions>
+            <div class="btn-group">
+                <a class="btn btn-primary btn-sm" href="/egzaminy?subjectId=@subject.Id">Dodaj kolokwium lub egzamin</a>
+                <a class="btn btn-secondary btn-sm" href="/kalendarz">Kalendarz</a>
+                <a class="btn btn-secondary btn-sm" href="/przedmioty">Wszystkie przedmioty</a>
+            </div>
+        </Actions>
+    </PageHeader>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-label">Kolokwia i egzaminy</div>
+            <div class="stat-value">@subject.Exams.Count</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Projekty</div>
+            <div class="stat-value">@subject.Projects.Count</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Zaplanowane zajęcia</div>
+            <div class="stat-value">@subject.Sessions.Count</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Notatki i pliki</div>
+            <div class="stat-value">@subject.Notes.Count</div>
+        </div>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="card">
+            <div class="section-header">
+                <h2 class="card-title">Kolokwia i egzaminy</h2>
+                <a class="btn btn-secondary btn-sm" href="/egzaminy?subjectId=@subject.Id">Dodaj termin</a>
+            </div>
+            @if (subject.Exams.Count == 0)
+            {
+                <p class="page-subtitle">Ten przedmiot nie ma jeszcze podpiętego kolokwium ani egzaminu.</p>
+            }
+            else
+            {
+                <div class="dashboard-list">
+                    @foreach (ExamItem exam in subject.Exams)
+                    {
+                        string statusLabel = ExamStatusHelper.GetStatusLabel(exam);
+                        string statusCssClass = ExamStatusHelper.GetStatusCssClass(exam);
+
+                        <div class="dashboard-item" style="border-left: 4px solid @SubjectColorPalette.ResolveColor(subject);">
+                            <div>
+                                <div class="dashboard-item-title">@exam.Title (@PolishLabelMapper.GetExamTypeName(exam.Type))</div>
+                                <div class="dashboard-item-meta">
+                                    <span>Data: @exam.ExamDate.ToString("dd.MM.yyyy")</span>
+                                    @if (!string.IsNullOrWhiteSpace(exam.Room))
+                                    {
+                                        <span>Sala: @exam.Room</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(exam.Grade))
+                                    {
+                                        <span>Ocena: @exam.Grade</span>
+                                    }
+                                </div>
+                            </div>
+                            <span class="status-pill @statusCssClass">@statusLabel</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="card">
+            <div class="section-header">
+                <h2 class="card-title">Projekty</h2>
+                <a class="btn btn-secondary btn-sm" href="/projekty">Przejdź do projektów</a>
+            </div>
+            @if (subject.Projects.Count == 0)
+            {
+                <p class="page-subtitle">Brak przypisanych projektów do tego przedmiotu.</p>
+            }
+            else
+            {
+                <div class="dashboard-list">
+                    @foreach (ProjectTask project in subject.Projects)
+                    {
+                        string deadlineLabel = PolishLabelMapper.GetProjectDeadlineLabel(project.DueDate, project.Status);
+                        string deadlineCssClass = PolishLabelMapper.GetProjectDeadlineCssClass(project.DueDate, project.Status);
+
+                        <div class="dashboard-item" style="border-left: 4px solid @SubjectColorPalette.ResolveColor(subject);">
+                            <div>
+                                <div class="dashboard-item-title">@project.Title</div>
+                                <div class="dashboard-item-meta">
+                                    <span>Termin: @project.DueDate.ToString("dd.MM.yyyy")</span>
+                                    <span>Status: @PolishLabelMapper.GetProjectStatusName(project.Status)</span>
+                                </div>
+                            </div>
+                            <span class="countdown-tag @deadlineCssClass">@deadlineLabel</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="section-header">
+            <h2 class="card-title">Zajęcia i zjazdy z tego przedmiotu</h2>
+            <a class="btn btn-secondary btn-sm" href="/kalendarz">Otwórz kalendarz</a>
+        </div>
+        @if (subject.Sessions.Count == 0)
+        {
+            <p class="page-subtitle">Brak zajęć przypisanych do tego przedmiotu w kalendarzu.</p>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Data i godziny</th>
+                        <th>Zajęcia</th>
+                        <th>Forma</th>
+                        <th>Sala</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (ScheduleSession session in subject.Sessions)
+                    {
+                        <tr>
+                            <td>@session.StartTime.ToString("dd.MM.yyyy HH:mm") - @session.EndTime.ToString("HH:mm")</td>
+                            <td><strong>@session.Title</strong></td>
+                            <td>@PolishLabelMapper.GetSessionTypeName(session.Type)</td>
+                            <td>@(string.IsNullOrWhiteSpace(session.Location) ? "-" : session.Location)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="card">
+        <div class="section-header">
+            <h2 class="card-title">Notatki i materiały</h2>
+            <a class="btn btn-secondary btn-sm" href="/notatki">Wgraj notatkę</a>
+        </div>
+        @if (subject.Notes.Count == 0)
+        {
+            <p class="page-subtitle">Brak wgranych plików dla tego przedmiotu.</p>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Tytuł</th>
+                        <th>Plik</th>
+                        <th>Rozmiar</th>
+                        <th>Data dodania</th>
+                        <th>Akcje</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (StudyNoteFile note in subject.Notes)
+                    {
+                        <tr>
+                            <td><strong>@note.Title</strong></td>
+                            <td>@note.OriginalFileName</td>
+                            <td>@PolishLabelMapper.FormatFileSize(note.FileSizeBytes)</td>
+                            <td>@note.UploadedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>
+                                <div class="btn-group">
+                                    <button class="btn btn-secondary btn-sm" @onclick="() => previewNote = note">Podgląd</button>
+                                    <a class="btn btn-secondary btn-sm"
+                                       href="@FileStorageService.GetPublicUrl(note.StoredFileName)"
+                                       download="@note.OriginalFileName"
+                                       target="_blank">Pobierz</a>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+
+<NotePreviewModal Note="previewNote" OnClose="() => previewNote = null" />
+
+@code {
+    [Parameter]
+    public int SubjectId { get; set; }
+
+    private Subject? subject;
+    private bool isLoading = true;
+    private StudyNoteFile? previewNote;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        subject = await SubjectService.GetDetailsByIdAsync(SubjectId);
+        isLoading = false;
+    }
+}

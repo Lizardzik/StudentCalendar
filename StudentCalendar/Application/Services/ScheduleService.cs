@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using StudentCalendar.Application.Helpers;
 using StudentCalendar.Application.Interfaces;
 using StudentCalendar.Domain.Entities;
 using StudentCalendar.Infrastructure.Persistence;
@@ -47,6 +48,39 @@ public class ScheduleService : IScheduleService
         await using AppDbContext context = await contextFactory.CreateDbContextAsync();
         context.ScheduleSessions.AddRange(sessions);
         await context.SaveChangesAsync();
+    }
+
+    public async Task AssignSubjectAsync(int sessionId, int? subjectId)
+    {
+        await using AppDbContext context = await contextFactory.CreateDbContextAsync();
+        ScheduleSession? entity = await context.ScheduleSessions.FindAsync(sessionId);
+        if (entity is not null)
+        {
+            entity.SubjectId = subjectId;
+            await context.SaveChangesAsync();
+        }
+    }
+
+    public async Task<int> AssignSubjectByTitleAsync(string title, int subjectId)
+    {
+        await using AppDbContext context = await contextFactory.CreateDbContextAsync();
+        string targetCoreTitle = SessionTitleHelper.ExtractCoreSubjectTitle(title);
+
+        List<ScheduleSession> allSessions = await context.ScheduleSessions.ToListAsync();
+        List<ScheduleSession> matchingSessions = allSessions
+            .Where(session => string.Equals(
+                SessionTitleHelper.ExtractCoreSubjectTitle(session.Title),
+                targetCoreTitle,
+                StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        foreach (ScheduleSession session in matchingSessions)
+        {
+            session.SubjectId = subjectId;
+        }
+
+        await context.SaveChangesAsync();
+        return matchingSessions.Count;
     }
 
     public async Task DeleteAsync(int id)

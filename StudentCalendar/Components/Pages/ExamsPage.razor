@@ -1,9 +1,8 @@
 @page "/egzaminy"
-@rendermode InteractiveServer
 @inject IExamService ExamService
 @inject ISubjectService SubjectService
 
-<PageHeader Title="Kolokwia i egzaminy" Subtitle="Odliczanie do terminów zaliczeñ, zakres materia³u oraz zapisywanie ocen" />
+<PageHeader Title="Kolokwia i egzaminy" Subtitle="Odliczanie do terminów zaliczeñ, statusy zaliczenia oraz zapisywanie ocen po terminie" />
 
 <div class="card">
     <h2 class="card-title">Dodaj kolokwium lub egzamin</h2>
@@ -61,7 +60,7 @@
                 <th>Zaliczenie</th>
                 <th>Przedmiot</th>
                 <th>Data i sala</th>
-                <th>Odliczanie</th>
+                <th>Status</th>
                 <th>Zakres materia³u</th>
                 <th>Ocena</th>
                 <th>Akcje</th>
@@ -70,8 +69,14 @@
         <tbody>
             @foreach (ExamItem exam in exams)
             {
+                string subjectColor = SubjectColorPalette.ResolveColor(exam.Subject);
+                bool canGrade = ExamStatusHelper.CanAssignGrade(exam.ExamDate);
+                ExamEvaluationState evaluationState = ExamStatusHelper.GetEvaluationState(exam);
+                string statusLabel = ExamStatusHelper.GetStatusLabel(exam);
+                string statusCssClass = ExamStatusHelper.GetStatusCssClass(exam);
+
                 <tr>
-                    <td>
+                    <td style="border-left: 5px solid @subjectColor;">
                         <strong>@exam.Title</strong>
                         <div class="page-subtitle">@PolishLabelMapper.GetExamTypeName(exam.Type)</div>
                     </td>
@@ -84,18 +89,27 @@
                         }
                     </td>
                     <td>
-                        <span class="countdown-tag @(exam.ExamDate.Date < DateTime.Today ? "past" : "")">
-                            @PolishLabelMapper.GetCountdownLabel(exam.ExamDate)
-                        </span>
+                        <span class="status-pill @statusCssClass">@statusLabel</span>
+                        @if (evaluationState == ExamEvaluationState.Scheduled)
+                        {
+                            <div class="page-subtitle">@PolishLabelMapper.GetCountdownLabel(exam.ExamDate)</div>
+                        }
                     </td>
                     <td>@(string.IsNullOrWhiteSpace(exam.Scope) ? "-" : exam.Scope)</td>
                     <td>
-                        <input type="text"
-                               class="form-control"
-                               style="width: 85px;"
-                               placeholder="np. 4.5"
-                               value="@exam.Grade"
-                               @onchange="e => HandleGradeChangeAsync(exam.Id, e.Value?.ToString())" />
+                        @if (canGrade)
+                        {
+                            <input type="text"
+                                   class="form-control"
+                                   style="width: 90px;"
+                                   placeholder="np. 4.5"
+                                   value="@exam.Grade"
+                                   @onchange="e => HandleGradeChangeAsync(exam.Id, e.Value?.ToString())" />
+                        }
+                        else
+                        {
+                            <span class="page-subtitle">Po terminie</span>
+                        }
                     </td>
                     <td>
                         <button class="btn btn-danger btn-sm" @onclick="() => HandleDeleteAsync(exam.Id)">Usuñ</button>
@@ -107,6 +121,9 @@
 </div>
 
 @code {
+    [SupplyParameterFromQuery(Name = "subjectId")]
+    public int? PreselectedSubjectId { get; set; }
+
     private List<ExamItem> exams = new();
     private List<Subject> subjects = new();
     private ExamItem newExam = new();
@@ -117,6 +134,14 @@
         await LoadExamsAsync();
     }
 
+    protected override void OnParametersSet()
+    {
+        if (PreselectedSubjectId is > 0 && newExam.SubjectId == 0)
+        {
+            newExam.SubjectId = PreselectedSubjectId.Value;
+        }
+    }
+
     private async Task LoadExamsAsync()
     {
         exams = await ExamService.GetAllAsync();
@@ -124,8 +149,9 @@
 
     private async Task HandleAddAsync()
     {
+        int selectedSubjectId = newExam.SubjectId;
         await ExamService.AddAsync(newExam);
-        newExam = new ExamItem();
+        newExam = new ExamItem { SubjectId = selectedSubjectId };
         await LoadExamsAsync();
     }
 

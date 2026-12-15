@@ -1,0 +1,23 @@
+﻿<footer class="app-footer">
+    <div class="footer-left">
+        <span>Kalendarz Studenta</span>
+        <span class="footer-separator">|</span>
+        <span>Rok akademicki @GetAcademicYear()</span>
+    </div>
+    <nav class="footer-links">
+        <a class="footer-link" href="">Pulpit</a>
+        <a class="footer-link" href="kalendarz">Kalendarz</a>
+        <a class="footer-link" href="projekty">Projekty</a>
+        <a class="footer-link" href="egzaminy">Egzaminy</a>
+        <a class="footer-link" href="notatki">Notatki</a>
+    </nav>
+</footer>
+
+@code {
+    private static string GetAcademicYear()
+    {
+        DateTime today = DateTime.Today;
+        int startYear = today.Month >= 10 ? today.Year : today.Year - 1;
+        return $"{startYear}/{startYear + 1}";
+    }
+}

@@ -2,7 +2,9 @@ namespace StudentCalendar.Domain.Enums;
 
 public enum ProjectStatus
 {
-    Todo = 1,
-    InProgress = 2,
-    Completed = 3
+    Todo = 0,
+    InProgress = 1,
+    Completed = 2,
+    NotDone = 3,
+    Failed = 4
 }

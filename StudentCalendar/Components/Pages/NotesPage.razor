@@ -1,13 +1,12 @@
 @page "/notatki"
-@rendermode InteractiveServer
 @inject INoteService NoteService
 @inject ISubjectService SubjectService
 @inject IFileStorageService FileStorageService
 
-<PageHeader Title="Notatki i pliki" Subtitle="Przechowuj i pobieraj pliki PDF oraz zdjêcia notatek z podzia³em na przedmioty" />
+<PageHeader Title="Notatki i pliki" Subtitle="Przechowuj, podgl¹daj i pobieraj dowolne pliki z podzia³em na przedmioty" />
 
 <div class="card">
-    <h2 class="card-title">Wgraj now¹ notatkê</h2>
+    <h2 class="card-title">Wgraj now¹ notatkê lub plik</h2>
     <div class="form-grid">
         <div class="form-group">
             <label class="form-label">Tytu³ notatki</label>
@@ -24,8 +23,8 @@
             </select>
         </div>
         <div class="form-group">
-            <label class="form-label">Plik (PDF, PNG, JPG, WEBP do 15 MB)</label>
-            <InputFile class="form-control" OnChange="HandleFileSelected" accept=".pdf,.png,.jpg,.jpeg,.webp" />
+            <label class="form-label">Plik (dowolny format do 50 MB)</label>
+            <InputFile class="form-control" OnChange="HandleFileSelected" />
         </div>
         <div class="form-group">
             <button class="btn btn-primary" @onclick="HandleUploadAsync" disabled="@isUploading">
@@ -69,11 +68,15 @@
                 <tr>
                     <td><strong>@note.Title</strong></td>
                     <td><SubjectBadge Subject="note.Subject" /></td>
-                    <td>@note.OriginalFileName</td>
+                    <td>
+                        <span class="countdown-tag past" style="margin-right: 6px;">@GetExtensionLabel(note.OriginalFileName)</span>
+                        <span>@note.OriginalFileName</span>
+                    </td>
                     <td>@PolishLabelMapper.FormatFileSize(note.FileSizeBytes)</td>
                     <td>@note.UploadedAt.ToString("dd.MM.yyyy HH:mm")</td>
                     <td>
                         <div class="btn-group">
+                            <button class="btn btn-secondary btn-sm" @onclick="() => previewNote = note">Podgl¹d</button>
                             <a class="btn btn-secondary btn-sm"
                                href="@FileStorageService.GetPublicUrl(note.StoredFileName)"
                                download="@note.OriginalFileName"
@@ -87,9 +90,10 @@
     </table>
 </div>
 
+<NotePreviewModal Note="previewNote" OnClose="() => previewNote = null" />
+
 @code {
-    private static readonly string[] AllowedExtensions = { ".pdf", ".png", ".jpg", ".jpeg", ".webp" };
-    private const long MaxFileSizeBytes = 15 * 1024 * 1024;
+    private const long MaxFileSizeBytes = 50L * 1024 * 1024;
 
     private List<StudyNoteFile> notes = new();
     private List<Subject> subjects = new();
@@ -100,6 +104,7 @@
     private bool isUploading;
     private string? statusMessage;
     private int? filterSubjectId;
+    private StudyNoteFile? previewNote;
 
     private IEnumerable<StudyNoteFile> FilteredNotes => filterSubjectId is null
         ? notes
@@ -118,6 +123,7 @@
 
     private void HandleFileSelected(InputFileChangeEventArgs args)
     {
+        statusMessage = null;
         selectedFile = args.File;
         if (string.IsNullOrWhiteSpace(noteTitle) && selectedFile is not null)
         {
@@ -137,20 +143,13 @@
 
         if (selectedFile is null)
         {
-            statusMessage = "Wybierz plik PDF lub zdjêcie.";
-            return;
-        }
-
-        string extension = Path.GetExtension(selectedFile.Name).ToLowerInvariant();
-        if (!AllowedExtensions.Contains(extension))
-        {
-            statusMessage = "Nieobs³ugiwany format pliku. Dozwolone: PDF, PNG, JPG, WEBP.";
+            statusMessage = "Wybierz plik do zapisania.";
             return;
         }
 
         if (selectedFile.Size > MaxFileSizeBytes)
         {
-            statusMessage = "Plik przekracza maksymalny rozmiar 15 MB.";
+            statusMessage = "Plik przekracza maksymalny rozmiar 50 MB.";
             return;
         }
 
@@ -159,14 +158,18 @@
         {
             string finalTitle = string.IsNullOrWhiteSpace(noteTitle)
                 ? Path.GetFileNameWithoutExtension(selectedFile.Name)
-                : noteTitle;
+                : noteTitle.Trim();
+
+            string contentType = string.IsNullOrWhiteSpace(selectedFile.ContentType)
+                ? "application/octet-stream"
+                : selectedFile.ContentType;
 
             await using Stream stream = selectedFile.OpenReadStream(MaxFileSizeBytes);
             await NoteService.UploadAsync(
                 finalTitle,
                 selectedSubjectId,
                 selectedFile.Name,
-                selectedFile.ContentType,
+                contentType,
                 selectedFile.Size,
                 stream);
 
@@ -174,6 +177,10 @@
             selectedFile = null;
             statusMessage = "Plik zosta³ zapisany.";
             await LoadNotesAsync();
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Nie uda³o siê zapisaæ pliku: {ex.Message}";
         }
         finally
         {
@@ -185,5 +192,11 @@
     {
         await NoteService.DeleteAsync(id);
         await LoadNotesAsync();
+    }
+
+    private static string GetExtensionLabel(string fileName)
+    {
+        string extension = Path.GetExtension(fileName).TrimStart('.');
+        return string.IsNullOrWhiteSpace(extension) ? "PLIK" : extension.ToUpperInvariant();
     }
 }

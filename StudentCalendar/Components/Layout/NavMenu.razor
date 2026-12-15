@@ -1,11 +1,98 @@
-<div class="sidebar">
+@implements IDisposable
+@inject IDeadlineAlertService DeadlineAlertService
+@inject ITaskbarNotificationService TaskbarNotificationService
+@inject NavigationManager NavigationManager
+
+<aside class="sidebar">
     <div class="sidebar-brand">Kalendarz Studenta</div>
+
     <nav class="nav-list">
-        <NavLink class="nav-link" href="" Match="NavLinkMatch.All">Pulpit</NavLink>
-        <NavLink class="nav-link" href="kalendarz">Kalendarz i zjazdy</NavLink>
-        <NavLink class="nav-link" href="projekty">Projekty</NavLink>
-        <NavLink class="nav-link" href="egzaminy">Kolokwia i egzaminy</NavLink>
-        <NavLink class="nav-link" href="notatki">Notatki i pliki</NavLink>
-        <NavLink class="nav-link" href="przedmioty">Przedmioty</NavLink>
+        <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+            <span>Pulpit</span>
+        </NavLink>
+
+        <NavLink class="nav-link" href="kalendarz">
+            <span>Kalendarz i zjazdy</span>
+        </NavLink>
+
+        <NavLink class="nav-link" href="projekty">
+            <span>Projekty</span>
+            @if (urgentProjectsCount > 0)
+            {
+                <span class="nav-badge">@urgentProjectsCount</span>
+            }
+        </NavLink>
+
+        <NavLink class="nav-link" href="egzaminy">
+            <span>Kolokwia i egzaminy</span>
+            @if (urgentExamsCount > 0)
+            {
+                <span class="nav-badge">@urgentExamsCount</span>
+            }
+        </NavLink>
+
+        <NavLink class="nav-link" href="notatki">
+            <span>Notatki i pliki</span>
+        </NavLink>
+
+        <NavLink class="nav-link" href="przedmioty">
+            <span>Przedmioty</span>
+        </NavLink>
     </nav>
-</div>
+</aside>
+
+@code {
+    private int urgentProjectsCount;
+    private int urgentExamsCount;
+    private bool isDisposed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        NavigationManager.LocationChanged += HandleLocationChanged;
+        TaskbarNotificationService.AlertsChanged += HandleAlertsChanged;
+        await RefreshBadgesAsync();
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        TriggerBadgeRefresh();
+    }
+
+    private void HandleAlertsChanged()
+    {
+        TriggerBadgeRefresh();
+    }
+
+    private void TriggerBadgeRefresh()
+    {
+        if (isDisposed)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(async () =>
+        {
+            if (isDisposed)
+            {
+                return;
+            }
+
+            await RefreshBadgesAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task RefreshBadgesAsync()
+    {
+        DeadlineAlertsSummary summary = await DeadlineAlertService.GetAlertsSummaryAsync();
+        urgentProjectsCount = summary.UrgentProjectsCount;
+        urgentExamsCount = summary.UrgentExamsCount;
+    }
+
+    public void Dispose()
+    {
+        isDisposed = true;
+        NavigationManager.LocationChanged -= HandleLocationChanged;
+        TaskbarNotificationService.AlertsChanged -= HandleAlertsChanged;
+    }
+}

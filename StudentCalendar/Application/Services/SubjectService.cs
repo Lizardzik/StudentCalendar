@@ -23,6 +23,19 @@ public class SubjectService : ISubjectService
             .ToListAsync();
     }
 
+    public async Task<Subject?> GetDetailsByIdAsync(int id)
+    {
+        await using AppDbContext context = await contextFactory.CreateDbContextAsync();
+        return await context.Subjects
+            .Include(subject => subject.Sessions.OrderBy(session => session.StartTime))
+            .Include(subject => subject.Projects.OrderBy(project => project.DueDate))
+            .Include(subject => subject.Exams.OrderBy(exam => exam.ExamDate))
+            .Include(subject => subject.Notes.OrderByDescending(note => note.UploadedAt))
+            .AsSplitQuery()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(subject => subject.Id == id);
+    }
+
     public async Task AddAsync(Subject subject)
     {
         await using AppDbContext context = await contextFactory.CreateDbContextAsync();

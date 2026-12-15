@@ -1,86 +1,114 @@
 @page "/kalendarz"
-@rendermode InteractiveServer
 @inject IScheduleService ScheduleService
 @inject ISubjectService SubjectService
 @inject ICalendarImportParser CalendarImportParser
+@inject NavigationManager NavigationManager
 
-<PageHeader Title="Kalendarz i zjazdy" Subtitle="Plan zajêæ, widok miesi¹ca, tygodnia oraz import z pliku .ics" />
+<PageHeader Title="Kalendarz i zjazdy" Subtitle="Plan zajêæ, widok miesi¹ca, tygodnia oraz import z pliku .ics">
+    <Actions>
+        <div class="btn-group">
+            <button type="button"
+                    class="btn @(isAddSectionExpanded ? "btn-primary" : "btn-secondary")"
+                    @onclick="ToggleAddSection">
+                @(isAddSectionExpanded ? "Ukryj dodawanie" : "Dodaj zajêcia rêcznie")
+            </button>
+            <button type="button"
+                    class="btn @(isImportSectionExpanded ? "btn-primary" : "btn-secondary")"
+                    @onclick="ToggleImportSection">
+                @(isImportSectionExpanded ? "Ukryj import" : "Import z pliku .ics")
+            </button>
+        </div>
+    </Actions>
+</PageHeader>
 
-<div class="card">
-    <h2 class="card-title">Dodaj zajêcia rêcznie</h2>
-    <EditForm Model="newSession" OnValidSubmit="HandleAddSessionAsync">
-        <DataAnnotationsValidator />
+@if (isAddSectionExpanded)
+{
+    <div class="card">
+        <div class="section-header">
+            <h2 class="card-title">Dodaj zajêcia rêcznie</h2>
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => isAddSectionExpanded = false">Zwiñ</button>
+        </div>
+        <EditForm Model="newSession" OnValidSubmit="HandleAddSessionAsync">
+            <DataAnnotationsValidator />
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Nazwa zajêæ</label>
+                    <InputText class="form-control" @bind-Value="newSession.Title" placeholder="np. Algorytmy i struktury danych" />
+                    <ValidationMessage For="@(() => newSession.Title)" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Przedmiot</label>
+                    <InputSelect class="form-control" @bind-Value="newSession.SubjectId">
+                        <option value="">Bez przypisania</option>
+                        @foreach (Subject subject in subjects)
+                        {
+                            <option value="@subject.Id">@subject.Name</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Forma zajêæ</label>
+                    <InputSelect class="form-control" @bind-Value="newSession.Type">
+                        @foreach (SessionType type in Enum.GetValues<SessionType>())
+                        {
+                            <option value="@type">@PolishLabelMapper.GetSessionTypeName(type)</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Data</label>
+                    <InputDate class="form-control" @bind-Value="sessionDate" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Godzina rozpoczêcia</label>
+                    <input type="time" class="form-control" value="@startTimeText" @onchange="e => startTimeText = e.Value?.ToString() ?? startTimeText" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Godzina zakoñczenia</label>
+                    <input type="time" class="form-control" value="@endTimeText" @onchange="e => endTimeText = e.Value?.ToString() ?? endTimeText" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Sala / budynek</label>
+                    <InputText class="form-control" @bind-Value="newSession.Location" placeholder="np. B-5 sala 204" />
+                </div>
+                <div class="form-group">
+                    <button type="submit" class="btn btn-primary">Zapisz zajêcia</button>
+                </div>
+            </div>
+        </EditForm>
+    </div>
+}
+
+@if (isImportSectionExpanded)
+{
+    <div class="card">
+        <div class="section-header">
+            <h2 class="card-title">Import zjazdu z pliku kalendarza (.ics)</h2>
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => isImportSectionExpanded = false">Zwiñ</button>
+        </div>
         <div class="form-grid">
             <div class="form-group">
-                <label class="form-label">Nazwa zajêæ</label>
-                <InputText class="form-control" @bind-Value="newSession.Title" placeholder="np. Algorytmy i struktury danych" />
-                <ValidationMessage For="@(() => newSession.Title)" />
-            </div>
-            <div class="form-group">
-                <label class="form-label">Przedmiot</label>
-                <InputSelect class="form-control" @bind-Value="newSession.SubjectId">
-                    <option value="">Bez przypisania</option>
+                <label class="form-label">Domyœlny przedmiot dla importu (opcjonalnie)</label>
+                <select class="form-control" @bind="importSubjectId">
+                    <option value="">Dopasuj automatycznie po nazwie</option>
                     @foreach (Subject subject in subjects)
                     {
                         <option value="@subject.Id">@subject.Name</option>
                     }
-                </InputSelect>
+                </select>
             </div>
             <div class="form-group">
-                <label class="form-label">Forma zajêæ</label>
-                <InputSelect class="form-control" @bind-Value="newSession.Type">
-                    @foreach (SessionType type in Enum.GetValues<SessionType>())
-                    {
-                        <option value="@type">@PolishLabelMapper.GetSessionTypeName(type)</option>
-                    }
-                </InputSelect>
+                <label class="form-label">Plik .ics (USOS, Google Calendar, Outlook)</label>
+                <InputFile class="form-control" OnChange="HandleIcsImportAsync" accept=".ics" />
             </div>
-            <div class="form-group">
-                <label class="form-label">Data</label>
-                <InputDate class="form-control" @bind-Value="sessionDate" />
-            </div>
-            <div class="form-group">
-                <label class="form-label">Godzina rozpoczêcia</label>
-                <input type="time" class="form-control" value="@startTimeText" @onchange="e => startTimeText = e.Value?.ToString() ?? startTimeText" />
-            </div>
-            <div class="form-group">
-                <label class="form-label">Godzina zakoñczenia</label>
-                <input type="time" class="form-control" value="@endTimeText" @onchange="e => endTimeText = e.Value?.ToString() ?? endTimeText" />
-            </div>
-            <div class="form-group">
-                <label class="form-label">Sala / budynek</label>
-                <InputText class="form-control" @bind-Value="newSession.Location" placeholder="np. B-5 sala 204" />
-            </div>
-            <div class="form-group">
-                <button type="submit" class="btn btn-primary">Zapisz zajêcia</button>
-            </div>
-        </div>
-    </EditForm>
-</div>
-
-<div class="card">
-    <h2 class="card-title">Import zjazdu z pliku kalendarza (.ics)</h2>
-    <div class="form-grid">
-        <div class="form-group">
-            <label class="form-label">Domyœlny przedmiot dla importu (opcjonalnie)</label>
-            <select class="form-control" @bind="importSubjectId">
-                <option value="">Brak przypisania</option>
-                @foreach (Subject subject in subjects)
-                {
-                    <option value="@subject.Id">@subject.Name</option>
-                }
-            </select>
-        </div>
-        <div class="form-group">
-            <label class="form-label">Plik .ics (USOS, Google Calendar, Outlook)</label>
-            <InputFile class="form-control" OnChange="HandleIcsImportAsync" accept=".ics" />
         </div>
     </div>
-    @if (!string.IsNullOrWhiteSpace(importStatusMessage))
-    {
-        <div class="alert-info">@importStatusMessage</div>
-    }
-</div>
+}
+
+@if (!string.IsNullOrWhiteSpace(statusMessage))
+{
+    <div class="alert-info" style="margin-bottom: 18px;">@statusMessage</div>
+}
 
 <div class="toolbar">
     <div class="btn-group">
@@ -124,9 +152,16 @@
                 <div class="day-number">@day.Day</div>
                 @foreach (ScheduleSession session in daySessions)
                 {
-                    string borderColor = session.Subject?.ColorHex ?? "#2563eb";
-                    <div class="session-pill" style="border-left-color: @borderColor;">
-                        <strong>@session.StartTime.ToString("HH:mm")</strong> @session.Title
+                    string borderColor = SubjectColorPalette.ResolveColor(session.Subject);
+                    <div class="session-pill clickable"
+                         style="border-left-color: @borderColor;"
+                         title="@(session.Subject is not null ? $"PrzejdŸ do przedmiotu: {session.Subject.Name}" : "Kliknij, aby przypisaæ przedmiot")"
+                         @onclick="() => HandleSessionClick(session)">
+                        <div><strong>@session.StartTime.ToString("HH:mm")</strong> @session.Title</div>
+                        @if (session.Subject is not null)
+                        {
+                            <div class="session-subject-link" style="color: @borderColor;">@session.Subject.Name</div>
+                        }
                     </div>
                 }
             </div>
@@ -149,10 +184,17 @@ else if (activeView == CalendarViewMode.Week)
                 {
                     @foreach (ScheduleSession session in daySessions)
                     {
-                        string borderColor = session.Subject?.ColorHex ?? "#2563eb";
-                        <div class="session-pill" style="border-left-color: @borderColor; margin-bottom: 8px;">
+                        string borderColor = SubjectColorPalette.ResolveColor(session.Subject);
+                        <div class="session-pill clickable"
+                             style="border-left-color: @borderColor; margin-bottom: 8px;"
+                             title="@(session.Subject is not null ? $"PrzejdŸ do przedmiotu: {session.Subject.Name}" : "Kliknij, aby przypisaæ przedmiot")"
+                             @onclick="() => HandleSessionClick(session)">
                             <div><strong>@session.StartTime.ToString("HH:mm") - @session.EndTime.ToString("HH:mm")</strong></div>
                             <div>@session.Title</div>
+                            @if (session.Subject is not null)
+                            {
+                                <div class="session-subject-link" style="color: @borderColor;">@session.Subject.Name</div>
+                            }
                             @if (!string.IsNullOrWhiteSpace(session.Location))
                             {
                                 <div class="page-subtitle">Sala: @session.Location</div>
@@ -185,7 +227,22 @@ else
                         <td>@session.StartTime.ToString("dd.MM.yyyy HH:mm") - @session.EndTime.ToString("HH:mm")</td>
                         <td>@session.Title</td>
                         <td>@PolishLabelMapper.GetSessionTypeName(session.Type)</td>
-                        <td><SubjectBadge Subject="session.Subject" /></td>
+                        <td>
+                            @if (session.Subject is not null)
+                            {
+                                <SubjectBadge Subject="session.Subject" />
+                            }
+                            else
+                            {
+                                <select class="form-control" @onchange="e => HandleAssignSubjectFromListAsync(session.Id, e)">
+                                    <option value="">Przypisz przedmiot</option>
+                                    @foreach (Subject subject in subjects)
+                                    {
+                                        <option value="@subject.Id">@subject.Name</option>
+                                    }
+                                </select>
+                            }
+                        </td>
                         <td>@(string.IsNullOrWhiteSpace(session.Location) ? "-" : session.Location)</td>
                         <td>
                             <button class="btn btn-danger btn-sm" @onclick="() => HandleDeleteSessionAsync(session.Id)">Usuñ</button>
@@ -194,6 +251,63 @@ else
                 }
             </tbody>
         </table>
+    </div>
+}
+
+@if (selectedUnassignedSession is not null)
+{
+    <div class="modal-backdrop" @onclick="CloseAssignModal">
+        <div class="modal-card" @onclick:stopPropagation="true">
+            <h2 class="card-title">Przypisz przedmiot do zajêæ</h2>
+            <p class="modal-session-title">@selectedUnassignedSession.Title</p>
+            <p class="page-subtitle" style="margin-bottom: 16px;">
+                @selectedUnassignedSession.StartTime.ToString("dd.MM.yyyy HH:mm") - @selectedUnassignedSession.EndTime.ToString("HH:mm")
+                @(string.IsNullOrWhiteSpace(selectedUnassignedSession.Location) ? "" : $" | Sala: {selectedUnassignedSession.Location}")
+            </p>
+
+            @if (subjects.Count == 0)
+            {
+                <p class="page-subtitle" style="margin-bottom: 16px;">
+                    Nie masz jeszcze zapisanych przedmiotów. Dodaj przedmiot, aby powi¹zaæ go z zajêciami.
+                </p>
+                <div class="btn-group">
+                    <a class="btn btn-primary" href="/przedmioty">PrzejdŸ do przedmiotów</a>
+                    <button class="btn btn-secondary" @onclick="CloseAssignModal">Zamknij</button>
+                </div>
+            }
+            else
+            {
+                <div class="form-group" style="margin-bottom: 16px;">
+                    <label class="form-label">Wybierz przedmiot</label>
+                    <select class="form-control" @bind="selectedSubjectIdForAssign">
+                        <option value="0">Wybierz z listy</option>
+                        @foreach (Subject subject in subjects)
+                        {
+                            <option value="@subject.Id">@subject.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="modal-actions">
+                    <button class="btn btn-primary"
+                            disabled="@(selectedSubjectIdForAssign <= 0)"
+                            @onclick="HandleAssignToAllMatchingAsync">
+                        Przypisz do wszystkich zajêæ z tego przedmiotu
+                    </button>
+                    <button class="btn btn-secondary"
+                            disabled="@(selectedSubjectIdForAssign <= 0)"
+                            @onclick="HandleAssignToSingleAsync">
+                        Tylko do tych zajêæ
+                    </button>
+                    <button class="btn btn-danger" @onclick="HandleDeleteSelectedSessionAsync">
+                        Usuñ
+                    </button>
+                    <button class="btn btn-secondary" @onclick="CloseAssignModal">
+                        Anuluj
+                    </button>
+                </div>
+            }
+        </div>
     </div>
 }
 
@@ -212,13 +326,19 @@ else
     private List<ScheduleSession> sessions = new();
     private List<Subject> subjects = new();
 
+    private bool isAddSectionExpanded;
+    private bool isImportSectionExpanded;
+
     private ScheduleSession newSession = new();
     private DateTime sessionDate = DateTime.Today;
     private string startTimeText = "08:00";
     private string endTimeText = "09:30";
 
     private int? importSubjectId;
-    private string? importStatusMessage;
+    private string? statusMessage;
+
+    private ScheduleSession? selectedUnassignedSession;
+    private int selectedSubjectIdForAssign;
 
     protected override async Task OnInitializedAsync()
     {
@@ -231,6 +351,83 @@ else
         sessions = await ScheduleService.GetAllAsync();
     }
 
+    private void ToggleAddSection()
+    {
+        isAddSectionExpanded = !isAddSectionExpanded;
+        if (isAddSectionExpanded)
+        {
+            isImportSectionExpanded = false;
+        }
+    }
+
+    private void ToggleImportSection()
+    {
+        isImportSectionExpanded = !isImportSectionExpanded;
+        if (isImportSectionExpanded)
+        {
+            isAddSectionExpanded = false;
+        }
+    }
+
+    private void HandleSessionClick(ScheduleSession session)
+    {
+        if (session.SubjectId is > 0)
+        {
+            NavigationManager.NavigateTo($"/przedmioty/{session.SubjectId.Value}");
+            return;
+        }
+
+        selectedUnassignedSession = session;
+        selectedSubjectIdForAssign = SessionTitleHelper.MatchSubjectId(session.Title, subjects) ?? 0;
+    }
+
+    private void CloseAssignModal()
+    {
+        selectedUnassignedSession = null;
+        selectedSubjectIdForAssign = 0;
+    }
+
+    private async Task HandleAssignToSingleAsync()
+    {
+        if (selectedUnassignedSession is null || selectedSubjectIdForAssign <= 0)
+        {
+            return;
+        }
+
+        await ScheduleService.AssignSubjectAsync(selectedUnassignedSession.Id, selectedSubjectIdForAssign);
+        statusMessage = "Przypisano przedmiot do wybranych zajêæ.";
+        CloseAssignModal();
+        await LoadSessionsAsync();
+    }
+
+    private async Task HandleAssignToAllMatchingAsync()
+    {
+        if (selectedUnassignedSession is null || selectedSubjectIdForAssign <= 0)
+        {
+            return;
+        }
+
+        int updatedCount = await ScheduleService.AssignSubjectByTitleAsync(
+            selectedUnassignedSession.Title,
+            selectedSubjectIdForAssign);
+
+        statusMessage = $"Przypisano przedmiot do {updatedCount} zajêæ w kalendarzu.";
+        CloseAssignModal();
+        await LoadSessionsAsync();
+    }
+
+    private async Task HandleDeleteSelectedSessionAsync()
+    {
+        if (selectedUnassignedSession is null)
+        {
+            return;
+        }
+
+        await ScheduleService.DeleteAsync(selectedUnassignedSession.Id);
+        CloseAssignModal();
+        await LoadSessionsAsync();
+    }
+
     private async Task HandleAddSessionAsync()
     {
         TimeSpan startSpan = TimeSpan.TryParse(startTimeText, out TimeSpan parsedStart) ? parsedStart : new TimeSpan(8, 0, 0);
@@ -241,25 +438,36 @@ else
 
         await ScheduleService.AddAsync(newSession);
         newSession = new ScheduleSession();
+        isAddSectionExpanded = false;
+        statusMessage = "Dodano nowe zajêcia do kalendarza.";
         await LoadSessionsAsync();
     }
 
     private async Task HandleIcsImportAsync(InputFileChangeEventArgs args)
     {
-        importStatusMessage = null;
+        statusMessage = null;
         IBrowserFile file = args.File;
 
         await using Stream stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
-        List<ScheduleSession> importedSessions = await CalendarImportParser.ParseAsync(stream, importSubjectId);
+        List<ScheduleSession> importedSessions = await CalendarImportParser.ParseAsync(stream, importSubjectId, subjects);
 
         if (importedSessions.Count == 0)
         {
-            importStatusMessage = "Nie znaleziono poprawnych wydarzeñ w przes³anym pliku .ics.";
+            statusMessage = "Nie znaleziono poprawnych wydarzeñ w przes³anym pliku .ics.";
             return;
         }
 
         await ScheduleService.AddRangeAsync(importedSessions);
-        importStatusMessage = $"Zaimportowano poprawnie {importedSessions.Count} zajêæ z pliku {file.Name}.";
+        int matchedCount = importedSessions.Count(session => session.SubjectId.HasValue);
+        statusMessage = $"Zaimportowano {importedSessions.Count} zajêæ z pliku {file.Name} (automatycznie powi¹zano z przedmiotami: {matchedCount}).";
+        isImportSectionExpanded = false;
+        await LoadSessionsAsync();
+    }
+
+    private async Task HandleAssignSubjectFromListAsync(int sessionId, ChangeEventArgs args)
+    {
+        int? selectedId = int.TryParse(args.Value?.ToString(), out int parsedId) ? parsedId : null;
+        await ScheduleService.AssignSubjectAsync(sessionId, selectedId);
         await LoadSessionsAsync();
     }
 

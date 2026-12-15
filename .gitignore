@@ -484,3 +484,5 @@ $RECYCLE.BIN/
 *.swp
 
 StudentCalendar/wwwroot/uploads/*
+!wwwroot/uploads/.gitkeep
+wwwroot/uploads/*

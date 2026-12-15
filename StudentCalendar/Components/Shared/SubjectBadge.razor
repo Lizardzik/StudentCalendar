@@ -2,7 +2,17 @@
 
 @if (Subject is not null)
 {
-    <span class="subject-badge" style="background-color: @SubjectColorPalette.ResolveColor(Subject);">@Subject.Name</span>
+    if (IsLink)
+    {
+        <a class="subject-badge subject-badge-link"
+           href="/przedmioty/@Subject.Id"
+           style="background-color: @SubjectColorPalette.ResolveColor(Subject);">@Subject.Name</a>
+    }
+    else
+    {
+        <span class="subject-badge"
+              style="background-color: @SubjectColorPalette.ResolveColor(Subject);">@Subject.Name</span>
+    }
 }
 else
 {
@@ -12,4 +22,7 @@ else
 @code {
     [Parameter]
     public Subject? Subject { get; set; }
+
+    [Parameter]
+    public bool IsLink { get; set; } = true;
 }

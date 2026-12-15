@@ -1,77 +1,208 @@
 @page "/"
-@rendermode InteractiveServer
 @inject IDashboardService DashboardService
 
-<PageHeader Title="Pulpit" Subtitle="Podsumowanie najbli¿szych zajêæ z bie¿¹cego tygodnia, projektów i zaliczeñ" />
+<PageHeader Title="Pulpit" Subtitle="Najwa¿niejsze informacje na dziœ, aktywne powiadomienia oraz zbli¿aj¹ce siê terminy" />
+
+@if (summary.UrgentAlerts.Count > 0)
+{
+    <div class="card alert-panel">
+        <div class="section-header">
+            <div>
+                <h2 class="card-title">Aktywne powiadomienia (@summary.UrgentAlerts.Count)</h2>
+                <p class="page-subtitle">Te elementy wyœwietlaj¹ czerwon¹ plakietkê na ikonie aplikacji. Zakoñcz projekt lub wpisz ocenê, aby je zamkn¹æ.</p>
+            </div>
+        </div>
+
+        <div class="dashboard-list">
+            @foreach (DeadlineAlertItem alert in summary.UrgentAlerts)
+            {
+                <div class="alert-item-row" style="border-left: 5px solid @alert.SubjectColorHex;">
+                    <div class="alert-item-main">
+                        <div class="alert-item-header">
+                            <span class="tab-location-badge">Zak³adka: @alert.TargetTabName</span>
+                            <span class="countdown-tag @(alert.IsOverdue ? "urgent" : "")">
+                                @PolishLabelMapper.GetCountdownLabel(alert.DueDate)
+                            </span>
+                            <span class="page-subtitle">@alert.DueDate.ToString("dd.MM.yyyy")</span>
+                        </div>
+                        <div class="dashboard-item-title">@alert.CategoryLabel: @alert.Title</div>
+                        <div class="page-subtitle">Przedmiot: @alert.SubjectName</div>
+                    </div>
+                    <a class="btn btn-primary btn-sm" href="@alert.TargetRoute">Otwórz: @alert.TargetTabName</a>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<div class="card focus-panel">
+    <h2 class="card-title">Najwa¿niejsze informacje</h2>
+    <div class="focus-grid">
+        <div class="focus-block">
+            <div class="focus-label">Plan zajêæ</div>
+            @if (summary.NextSession is not null)
+            {
+                bool isTodaySession = summary.NextSession.StartTime.Date == DateTime.Today;
+                <div class="focus-headline">
+                    @(isTodaySession ? $"Dzisiaj o {summary.NextSession.StartTime:HH:mm}" : $"{summary.NextSession.StartTime:dddd, dd.MM} o {summary.NextSession.StartTime:HH:mm}")
+                </div>
+                <div class="focus-detail">
+                    <strong>@summary.NextSession.Title</strong>
+                    @if (!string.IsNullOrWhiteSpace(summary.NextSession.Location))
+                    {
+                        <span> (Sala: @summary.NextSession.Location)</span>
+                    }
+                </div>
+                @if (summary.TodaySessions.Count > 1)
+                {
+                    <div class="page-subtitle">£¹cznie zajêæ dzisiaj: @summary.TodaySessions.Count</div>
+                }
+            }
+            else
+            {
+                <div class="focus-headline">Brak zaplanowanych zajêæ</div>
+                <div class="page-subtitle">W kalendarzu nie ma obecnie nadchodz¹cych zjazdów.</div>
+            }
+        </div>
+
+        <div class="focus-block">
+            <div class="focus-label">Najbli¿szy termin oddania</div>
+            @if (summary.UpcomingProjects.Count > 0)
+            {
+                ProjectTask nearestProject = summary.UpcomingProjects[0];
+                <div class="focus-headline">@PolishLabelMapper.GetCountdownLabel(nearestProject.DueDate) (@nearestProject.DueDate.ToString("dd.MM"))</div>
+                <div class="focus-detail"><strong>@nearestProject.Title</strong></div>
+                <div class="page-subtitle">Przedmiot: @(nearestProject.Subject?.Name ?? "Ogólne")</div>
+            }
+            else
+            {
+                <div class="focus-headline">Brak otwartych projektów</div>
+                <div class="page-subtitle">Wszystkie zadania projektowe s¹ ukoñczone.</div>
+            }
+        </div>
+
+        <div class="focus-block">
+            <div class="focus-label">Najbli¿sze zaliczenie</div>
+            @if (summary.UpcomingExams.Count > 0)
+            {
+                ExamItem nearestExam = summary.UpcomingExams[0];
+                <div class="focus-headline">@PolishLabelMapper.GetCountdownLabel(nearestExam.ExamDate) (@nearestExam.ExamDate.ToString("dd.MM"))</div>
+                <div class="focus-detail"><strong>@nearestExam.Title</strong> (@PolishLabelMapper.GetExamTypeName(nearestExam.Type))</div>
+                <div class="page-subtitle">Przedmiot: @(nearestExam.Subject?.Name ?? "Ogólne")</div>
+            }
+            else
+            {
+                <div class="focus-headline">Brak wpisanych zaliczeñ</div>
+                <div class="page-subtitle">Nie masz zaplanowanych kolokwiów ani egzaminów.</div>
+            }
+        </div>
+    </div>
+</div>
 
 <div class="stats-grid">
     <div class="stat-card">
         <div class="stat-label">Zajêcia do koñca tygodnia</div>
         <div class="stat-value">@summary.WeekSessionsCount</div>
+        <div class="stat-hint">W tym dzisiaj: @summary.TodaySessions.Count</div>
     </div>
     <div class="stat-card">
         <div class="stat-label">Aktywne projekty</div>
         <div class="stat-value">@summary.ActiveProjectsCount</div>
+        <div class="stat-hint">Pilne (do 3 dni): @summary.UrgentProjectsCount</div>
     </div>
     <div class="stat-card">
-        <div class="stat-label">Nadchodz¹ce kolokwia i egzaminy</div>
+        <div class="stat-label">Nadchodz¹ce zaliczenia</div>
         <div class="stat-value">@summary.UpcomingExamsCount</div>
+        <div class="stat-hint">Pilne (do 3 dni): @summary.UrgentExamsCount</div>
     </div>
-</div>
-
-<div class="card">
-    <div class="section-header">
-        <h2 class="card-title">Najbli¿sze zjazdy i zajêcia w tym tygodniu</h2>
-        <a class="btn btn-secondary btn-sm" href="kalendarz">Pe³ny kalendarz</a>
+    <div class="stat-card">
+        <div class="stat-label">Przedmioty bez zaliczenia</div>
+        <div class="stat-value">@summary.SubjectsWithoutAssessmentCount</div>
+        <div class="stat-hint">Wszystkich przedmiotów: @summary.SubjectCoverages.Count</div>
     </div>
-
-    @if (summary.CurrentWeekSessions.Count == 0)
-    {
-        <p class="page-subtitle">Brak zaplanowanych zajêæ do koñca bie¿¹cego tygodnia.</p>
-    }
-    else
-    {
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th>Dzieñ i godziny</th>
-                    <th>Zajêcia</th>
-                    <th>Forma</th>
-                    <th>Przedmiot</th>
-                    <th>Sala</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (ScheduleSession session in summary.CurrentWeekSessions)
-                {
-                    <tr>
-                        <td>@session.StartTime.ToString("ddd dd.MM, HH:mm") - @session.EndTime.ToString("HH:mm")</td>
-                        <td><strong>@session.Title</strong></td>
-                        <td>@PolishLabelMapper.GetSessionTypeName(session.Type)</td>
-                        <td><SubjectBadge Subject="session.Subject" /></td>
-                        <td>@(string.IsNullOrWhiteSpace(session.Location) ? "-" : session.Location)</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    }
 </div>
 
 <div class="dashboard-grid">
     <div class="card">
         <div class="section-header">
-            <h2 class="card-title">Zbli¿aj¹ce siê projekty</h2>
-            <a class="btn btn-secondary btn-sm" href="projekty">Wszystkie projekty</a>
+            <h2 class="card-title">@(summary.TodaySessions.Count > 0 ? "Plan zajêæ na dzisiaj" : "Najbli¿sze zajêcia w tym tygodniu")</h2>
+            <a class="btn btn-secondary btn-sm" href="kalendarz">Kalendarz</a>
         </div>
 
-        @if (summary.UpcomingProjects.Count == 0)
+        @{
+            List<ScheduleSession> sessionsToShow = summary.TodaySessions.Count > 0
+            ? summary.TodaySessions
+            : summary.CurrentWeekSessions.Take(5).ToList();
+        }
+
+        @if (sessionsToShow.Count == 0)
         {
-            <p class="page-subtitle">Wszystkie projekty s¹ ukoñczone lub lista jest pusta.</p>
+            <p class="page-subtitle">Brak zajêæ do koñca bie¿¹cego tygodnia.</p>
         }
         else
         {
             <div class="dashboard-list">
-                @foreach (ProjectTask project in summary.UpcomingProjects)
+                @foreach (ScheduleSession session in sessionsToShow)
+                {
+                    string subjectColor = SubjectColorPalette.ResolveColor(session.Subject);
+                    <div class="dashboard-item" style="border-left: 4px solid @subjectColor;">
+                        <div>
+                            <div class="dashboard-item-title">@session.Title</div>
+                            <div class="dashboard-item-meta">
+                                <SubjectBadge Subject="session.Subject" />
+                                <span>@PolishLabelMapper.GetSessionTypeName(session.Type)</span>
+                                @if (!string.IsNullOrWhiteSpace(session.Location))
+                                {
+                                    <span>Sala: @session.Location</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="session-time-badge">
+                            @if (summary.TodaySessions.Count == 0)
+                            {
+                                <div>@session.StartTime.ToString("ddd dd.MM")</div>
+                            }
+                            <strong>@session.StartTime.ToString("HH:mm") - @session.EndTime.ToString("HH:mm")</strong>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="card">
+        <div class="section-header">
+            <h2 class="card-title">Zbli¿aj¹ce siê projekty i zaliczenia</h2>
+            <div class="btn-group">
+                <a class="btn btn-secondary btn-sm" href="projekty">Projekty</a>
+                <a class="btn btn-secondary btn-sm" href="egzaminy">Egzaminy</a>
+            </div>
+        </div>
+
+        @if (summary.UpcomingProjects.Count == 0 && summary.UpcomingExams.Count == 0)
+        {
+            <p class="page-subtitle">Brak nadchodz¹cych projektów oraz zaliczeñ.</p>
+        }
+        else
+        {
+            <div class="dashboard-list">
+                @foreach (ExamItem exam in summary.UpcomingExams.Take(3))
+                {
+                    string subjectColor = SubjectColorPalette.ResolveColor(exam.Subject);
+                    <div class="dashboard-item" style="border-left: 4px solid @subjectColor;">
+                        <div>
+                            <div class="dashboard-item-title">@exam.Title</div>
+                            <div class="dashboard-item-meta">
+                                <SubjectBadge Subject="exam.Subject" />
+                                <span>@PolishLabelMapper.GetExamTypeName(exam.Type)</span>
+                                <span>@exam.ExamDate.ToString("dd.MM.yyyy")</span>
+                            </div>
+                        </div>
+                        <span class="countdown-tag">@PolishLabelMapper.GetCountdownLabel(exam.ExamDate)</span>
+                    </div>
+                }
+
+                @foreach (ProjectTask project in summary.UpcomingProjects.Take(3))
                 {
                     string subjectColor = SubjectColorPalette.ResolveColor(project.Subject);
                     <div class="dashboard-item" style="border-left: 4px solid @subjectColor;">
@@ -79,11 +210,11 @@
                             <div class="dashboard-item-title">@project.Title</div>
                             <div class="dashboard-item-meta">
                                 <SubjectBadge Subject="project.Subject" />
-                                <span>Termin: @project.DueDate.ToString("dd.MM.yyyy")</span>
-                                <span>Status: @PolishLabelMapper.GetProjectStatusName(project.Status)</span>
+                                <span>Projekt</span>
+                                <span>@project.DueDate.ToString("dd.MM.yyyy")</span>
                             </div>
                         </div>
-                        <span class="countdown-tag @(project.DueDate.Date < DateTime.Today ? "past" : "")">
+                        <span class="countdown-tag @(project.DueDate.Date < DateTime.Today ? "urgent" : "")">
                             @PolishLabelMapper.GetCountdownLabel(project.DueDate)
                         </span>
                     </div>
@@ -91,43 +222,48 @@
             </div>
         }
     </div>
+</div>
 
-    <div class="card">
-        <div class="section-header">
-            <h2 class="card-title">Najbli¿sze kolokwia i egzaminy</h2>
-            <a class="btn btn-secondary btn-sm" href="egzaminy">Wszystkie zaliczenia</a>
-        </div>
-
-        @if (summary.UpcomingExams.Count == 0)
-        {
-            <p class="page-subtitle">Brak nadchodz¹cych kolokwiów i egzaminów.</p>
-        }
-        else
-        {
-            <div class="dashboard-list">
-                @foreach (ExamItem exam in summary.UpcomingExams)
-                {
-                    string subjectColor = SubjectColorPalette.ResolveColor(exam.Subject);
-                    <div class="dashboard-item" style="border-left: 4px solid @subjectColor;">
-                        <div>
-                            <div class="dashboard-item-title">@exam.Title (@PolishLabelMapper.GetExamTypeName(exam.Type))</div>
-                            <div class="dashboard-item-meta">
-                                <SubjectBadge Subject="exam.Subject" />
-                                <span>Data: @exam.ExamDate.ToString("dd.MM.yyyy")</span>
-                                @if (!string.IsNullOrWhiteSpace(exam.Room))
-                                {
-                                    <span>Sala: @exam.Room</span>
-                                }
-                            </div>
-                        </div>
-                        <span class="countdown-tag">
-                            @PolishLabelMapper.GetCountdownLabel(exam.ExamDate)
-                        </span>
-                    </div>
-                }
-            </div>
-        }
+<div class="card">
+    <div class="section-header">
+        <h2 class="card-title">Kompletnoœæ zaliczeñ dla przedmiotów</h2>
+        <a class="btn btn-secondary btn-sm" href="przedmioty">Wszystkie przedmioty</a>
     </div>
+
+    @if (summary.SubjectCoverages.Count == 0)
+    {
+        <p class="page-subtitle">Brak zapisanych przedmiotów.</p>
+    }
+    else
+    {
+        <div class="coverage-grid">
+            @foreach (SubjectExamCoverageItem item in summary.SubjectCoverages)
+            {
+                <div class="coverage-card" style="border-left: 4px solid @item.ColorHex;">
+                    <div class="coverage-card-top">
+                        <a class="subject-badge subject-badge-link"
+                           href="/przedmioty/@item.SubjectId"
+                           style="background-color: @item.ColorHex;">@item.SubjectName</a>
+                        @if (item.HasAnyAssessment)
+                        {
+                            <span class="coverage-badge complete">Podpiête</span>
+                        }
+                        else
+                        {
+                            <span class="coverage-badge missing">Brak zaliczenia</span>
+                        }
+                    </div>
+                    <div class="coverage-card-bottom">
+                        <span class="page-subtitle">Kolokwia: @item.ColloquiumCount | Egzaminy: @item.ExamCount</span>
+                        @if (!item.HasAnyAssessment)
+                        {
+                            <a class="btn btn-primary btn-sm" href="/egzaminy?subjectId=@item.SubjectId">Dodaj</a>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
 </div>
 
 @code {

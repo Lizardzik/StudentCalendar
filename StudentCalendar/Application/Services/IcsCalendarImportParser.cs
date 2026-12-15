@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using StudentCalendar.Application.Helpers;
 using StudentCalendar.Application.Interfaces;
 using StudentCalendar.Domain.Entities;
 using StudentCalendar.Domain.Enums;
@@ -8,11 +9,15 @@ namespace StudentCalendar.Application.Services;
 
 public class IcsCalendarImportParser : ICalendarImportParser
 {
-    public async Task<List<ScheduleSession>> ParseAsync(Stream fileStream, int? defaultSubjectId)
+    public async Task<List<ScheduleSession>> ParseAsync(
+        Stream fileStream,
+        int? defaultSubjectId,
+        IEnumerable<Subject> existingSubjects)
     {
         using StreamReader reader = new(fileStream, Encoding.UTF8);
         string rawContent = await reader.ReadToEndAsync();
         List<string> unfoldedLines = UnfoldLines(rawContent);
+        List<Subject> subjectList = existingSubjects.ToList();
 
         List<ScheduleSession> sessions = new();
         ScheduleSession? currentSession = null;
@@ -64,7 +69,8 @@ public class IcsCalendarImportParser : ICalendarImportParser
             {
                 case "SUMMARY":
                     currentSession.Title = Truncate(valuePart, 160);
-                    currentSession.Type = InferSessionType(valuePart);
+                    currentSession.Type = SessionTitleHelper.InferSessionType(valuePart);
+                    currentSession.SubjectId = defaultSubjectId ?? SessionTitleHelper.MatchSubjectId(valuePart, subjectList);
                     break;
                 case "DTSTART":
                     if (TryParseIcsDateTime(valuePart, out DateTime start))
@@ -131,32 +137,6 @@ public class IcsCalendarImportParser : ICalendarImportParser
         };
 
         return DateTime.TryParseExact(cleaned, formats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out result);
-    }
-
-    private static SessionType InferSessionType(string summary)
-    {
-        string lower = summary.ToLowerInvariant();
-        if (lower.Contains("lab"))
-        {
-            return SessionType.Laboratory;
-        }
-
-        if (lower.Contains("æw") || lower.Contains("cwiczenia"))
-        {
-            return SessionType.Exercise;
-        }
-
-        if (lower.Contains("proj"))
-        {
-            return SessionType.Project;
-        }
-
-        if (lower.Contains("sem"))
-        {
-            return SessionType.Seminar;
-        }
-
-        return SessionType.Lecture;
     }
 
     private static string UnescapeIcsText(string text)

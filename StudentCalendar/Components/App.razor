@@ -5,14 +5,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
-    <title>Kalendarz Studenta</title>
-    <link rel="icon" type="image/x-icon" href="favicon.ico" />
-    <link rel="stylesheet" href="css/app.css" />
+    <link rel="stylesheet" href="app.css?v=6" />
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
 
 <body>
     <Routes @rendermode="InteractiveServer" />
+
+    <div id="blazor-error-ui" style="display:none; position:fixed; bottom:0; left:240px; right:0; background:#fee2e2; color:#991b1b; padding:12px 20px; border-top:1px solid #fecaca; z-index:2000; font-size:0.9rem;">
+        Wystąpił błąd aplikacji.
+        <a href="" style="margin-left:12px; font-weight:600; color:#991b1b;">Odśwież stronę</a>
+    </div>
+
     <script src="_framework/blazor.web.js"></script>
 </body>
 
